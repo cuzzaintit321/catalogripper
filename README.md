@@ -49,3 +49,9 @@ Unique titles across each export, including across batches, with suffixes within
 
 ### 2.12 — Made-to-order inventory
 Catalog Health allows a confirmed storefront-wide update of unknown availability to `made_to_order`. Shopping exports map this to `in_stock`; no numeric quantity is invented. Existing known stock is preserved. Same-ID rescans preserve the manual setting when new stock is unknown. Stop scans before editing.
+
+## Commercial Licensing
+
+Original proprietary material is reserved to Jason Paul Edwards. Commercial use, redistribution, resale and white-label licensing require prior written authorization and agreed licensing fees, except where existing licenses, applicable law or GitHub terms permit otherwise. Third-party materials retain their respective licenses.
+
+For pricing and licensing inquiries, visit [jasonpauledwards.com](https://jasonpauledwards.com/). See [LICENSE](LICENSE) for applicable terms.
