@@ -1,7 +1,21 @@
 ![CatalogRipper](assets/catalogripper-cover.png)
 
 # CatalogRipper
+
+[![Automated checks](https://github.com/cuzzaintit321/catalogripper/actions/workflows/ci.yml/badge.svg)](https://github.com/cuzzaintit321/catalogripper/actions/workflows/ci.yml)
 General-purpose catalog extraction application and successor to Untucked Catalog Sync. Discovers same-host pages through XML sitemaps and links, extracts Schema.org Product JSON-LD and Open Graph product metadata, stores records in SQLite, and exports review CSV. Run `docker compose up --build` and open http://localhost:8135. Local trusted single-user use only; do not expose to the internet. Only crawl stores you own or have permission to crawl. Honors robots rules, uses sequential delayed requests, stops on access denial or rate limiting, and does not bypass challenges. No automatic redirects, JavaScript rendering, platform-specific API integrations or guaranteed coverage. Prices, stock, variants and images require manual verification; not a ready-to-submit merchant feed. DNS checks are defense in depth, not a hardened SSRF boundary; restrict outbound network access if deploying. Original data is not included.
+
+## Engineering overview
+
+A catalog data pipeline: discover authorized product URLs, extract structured metadata, normalize records, review completeness, and generate exports. Human verification is an integral stage of the pipeline because marketplace eligibility and current product details cannot be inferred solely from extracted markup.
+
+**Source map**
+
+- [`app.py`](app.py) — Flask application.
+- [`adapters.py`](adapters.py) — Extraction adapters.
+- [`pins.py`](pins.py) — Pinterest export support.
+- [`readiness.py`](readiness.py) — Listing readiness checks.
+- [`tests`](tests) — Regression fixtures.
 
 ## Draft XML export
 The XML export omits records lacking core offer metadata. It is a review artifact, not an approved Google, Meta or Pinterest feed. Verify actual variant URLs, stock, images, identifiers, condition, and platform eligibility before publishing. IDs no longer depend on price; offers without distinct URLs or SKUs may still collide.
