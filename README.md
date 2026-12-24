@@ -1,57 +1,110 @@
 ![CatalogRipper](assets/catalogripper-cover.png)
 
 # CatalogRipper
-General-purpose catalog extraction application and successor to Untucked Catalog Sync. Discovers same-host pages through XML sitemaps and links, extracts Schema.org Product JSON-LD and Open Graph product metadata, stores records in SQLite, and exports review CSV. Run `docker compose up --build` and open http://localhost:8135. Local trusted single-user use only; do not expose to the internet. Only crawl stores you own or have permission to crawl. Honors robots rules, uses sequential delayed requests, stops on access denial or rate limiting, and does not bypass challenges. No automatic redirects, JavaScript rendering, platform-specific API integrations or guaranteed coverage. Prices, stock, variants and images require manual verification; not a ready-to-submit merchant feed. DNS checks are defense in depth, not a hardened SSRF boundary; restrict outbound network access if deploying. Original data is not included.
 
-## Draft XML export
-The XML export omits records lacking core offer metadata. It is a review artifact, not an approved Google, Meta or Pinterest feed. Verify actual variant URLs, stock, images, identifiers, condition, and platform eligibility before publishing. IDs no longer depend on price; offers without distinct URLs or SKUs may still collide.
+[![CI](https://github.com/cuzzaintit321/catalogripper/actions/workflows/ci.yml/badge.svg)](https://github.com/cuzzaintit321/catalogripper/actions/workflows/ci.yml)
+![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776AB?logo=python&logoColor=white)
+![Flask 3.1+](https://img.shields.io/badge/flask-3.1%2B-000000?logo=flask)
+![Docker Hardened](https://img.shields.io/badge/docker-non--root%20%7C%20read--only-2496ED?logo=docker&logoColor=white)
 
-## Development
-Run `python -m unittest discover -s tests -v` after installing requirements. GitHub Actions runs synthetic extraction and route tests and builds the Docker image. No live storefront is contacted by the tests.
+General-purpose, self-hosted catalog extraction, readiness validation, and multi-channel export review workspace (successor to Untucked Catalog Sync). CatalogRipper discovers same-host pages through XML sitemaps and links, extracts structured product metadata (JSON-LD, Shopify embedded JSON, microdata, Dashery, and Open Graph), persists records in SQLite, and produces review-ready CSV, RSS XML, and organic Pinterest Bulk Pin packages.
 
-## Roadmap
-Platform adapters, JavaScript rendering, persistent scan queues, richer variant identities, and platform-specific validation remain future work.
+> **Important Scope & Safety Notice**
+>
+> - Designed for **local, trusted single-user operation only** (`127.0.0.1:8135`). Do not expose directly to the public internet.
+> - Crawl **only** storefronts you own or have explicit authorization to crawl.
+> - Honors `robots.txt` rules, enforces conservative sequential delays (`10s` default), stops on `401`/`403`/`429` or challenge pages, and does not bypass bot protections or render JavaScript.
+> - Extracted prices, stock, variants, and images require human verification before publishing; exports are review drafts, not pre-approved merchant feeds.
 
-## Crawl safeguards (v1.2)
+## Key Capabilities
 
-Authorized storefronts only. Maximum 5,000 stored product records per hostname across scans, 15,000 HTTP requests per scan (including discovery), 12-hour time budget checked before requests, one scan at a time, minimum two-second delay, robots.txt checks, and stop on 401/403/429. Known marketplace hostname labels are blocked. Redirects are not followed. These are local application safeguards, not tamper-proof restrictions; variants count as records and host aliases are not consolidated.
+- **Multi-Source Extraction (`app.py`, `adapters.py`)**: Parses Schema.org `Product` JSON-LD (excluding `AggregateOffer` ranges and preserving distinct variant offers), Shopify embedded Liquid product JSON, HTML microdata, Open Graph product metadata, and Dashery listing/detail pages.
+- **Interactive Review Workspace**: Dark responsive gallery/list dashboard with live scan status polling, search, platform/stock filtering, sorting, pagination, and per-product inspection.
+- **Readiness & Health Diagnostics (`readiness.py`)**: Separates organic Pinterest Pin readiness from retail shopping catalog completeness and supports confirmed storefront-wide `made_to_order` availability updates.
+- **Multi-Channel Review Exports (`app.py`, `pins.py`)**:
+  - `GET /export.csv` — Full catalog review CSV.
+  - `GET /export.xml` — Draft Google Merchant RSS 2.0 XML feed.
+  - `GET /meta.csv` & `GET /pinterest.csv` — Draft Meta and Pinterest retail catalog CSVs.
+  - `GET /validation.csv` — Per-record Pin and shopping metadata readiness audit.
+  - `GET/POST /pinterest-pins` — Batched organic Pinterest Bulk Pin CSV/ZIP generator (<= 200 rows per file, unique <= 100-char titles) and failed-row error report retry processor.
+- **Offline Historical Recovery (`restore_catalog.py`)**: Imports owner-provided historical Dashery CSV records into SQLite without network access while preserving newer live records.
 
-## v2.0
-Platform hints for Shopify, WooCommerce, Magento, BigCommerce and Dashery; generic JSON-LD/Open Graph and microdata extraction; Shopify embedded Liquid product JSON variants when explicitly present (no API calls); search and pagination; validation CSV; separate Meta and Pinterest draft CSV exports. Platform detection is heuristic, not a dedicated parser for every platform. Drafts intentionally leave unknown condition blank and require review. JavaScript-only storefronts and persistent queues are not supported yet. Existing database schema remains compatible. Use only on authorized storefronts. 
+## Quick Start (Docker Compose)
 
-## v2.1 — Visual workspace
+1. Optional: copy `.env.example` to `.env` if customizing settings.
+2. Start the hardened container bound strictly to localhost:
 
-Responsive dark dashboard, image-first product gallery, compact list view, platform and stock filters, sorting, 48-record pagination, per-product inspection and live scan status. Images load directly from extracted source URLs in the browser; missing or broken images show a placeholder. No image proxy or automatic image downloads. Refresh the library during a scan; it refreshes automatically when a running scan finishes. Existing SQLite records are preserved. Metadata status is not marketplace approval.
+```bash
+docker compose up --build
+```
 
-## v2.4
-Dashery requires a front merchandise mockup and explicit page price; artwork-only pages are skipped. Existing matching listing records are replaced on rescan.
+3. Open [http://127.0.0.1:8135](http://127.0.0.1:8135).
 
-## v2.5
-Dashery listing-first scans extract visible merchandise cards and follow explicit next-page links. Start at the storefront T-shirt category. No detail enrichment in listing mode; stock remains unknown unless verified. Default request spacing is 10 seconds; stops on 429. Existing records remain. USD card prices only; unsupported card markup is skipped. No persistent resume yet.
+> **Note on bind-mount permissions**: The hardened container runs as non-root `appuser` (`UID 10001`). Ensure `./data` is writable by `10001` when mounting a host directory, or use a Docker named volume.
 
-### Historical catalog recovery (2.6)
-Import an owner-provided image-review CSV using `restore_catalog.py`. No network requests are made. Only explicit merchandise mockups and prices are imported; existing live listings are preserved. Historical records are excluded from shopping feeds until refreshed. The original scanner used a two-second delay and explicit pagination; the current listing-first crawler retains conservative pacing and stops on HTTP 429. This release does not remove server rate limits.
+## Local Python Installation
 
-### Live scanning (2.7)
-Dashery listing scans checkpoint the next page in SQLite. Submit the same URL and a total page budget greater than the completed count to resume. HTTP 429 stops the scan and records a host-wide cooldown of at least one hour (longer if Retry-After requires it). No automatic retries. Other storefronts restart discovery; only Dashery listing pagination has durable progress. No historical data required.
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+cp .env.example .env
+python -m flask --app app run --host 127.0.0.1 --port 8000
+```
 
-### v2.8 — Pinterest Bulk Pins
-Use Export Center → Pinterest Bulk Pins for organic image Pins, not shopping catalogs. Select a storefront and board, optionally enter keywords or a UTC publish date, and download batches of 1–200 rows. Multiple batches are zipped. Unknown stock/price does not exclude a Pin. Duplicate listing URLs and known Dashery artwork-only fallback records are excluded. Public image accessibility and content eligibility must be reviewed by the operator; no automatic publishing or image fetching occurs. Existing retail catalog CSV remains separate.
+For production WSGI serving (single process with threaded workers to preserve in-memory scan state):
 
-### 2.9 — Export readiness
-Separate basic Pin metadata readiness (unique URLs) from shopping metadata checks, show issue counts and per-product details, and export both checks in the validation CSV. No missing values are fabricated. These checks are not platform approval or live verification.
+```bash
+gunicorn --bind 127.0.0.1:8000 --workers 1 --worker-class gthread --threads 8 --timeout 120 app:app
+```
 
-### 2.10 — Pinterest mockup validation fix
-Recognize TeePublic merchandise renders (`i_m`) under the same designs directory as artwork previews. Existing records are revalidated without rescanning.
+## Configuration
 
-### 2.11 — Pinterest duplicate titles and retries
-Unique titles across each export, including across batches, with suffixes within 100 characters. Upload Pinterest error reports to export failed rows only; dates are cleared for immediate publishing. Review other errors manually.
+| Variable | Default | Description |
+| --- | --- | --- |
+| `DB` | `data/catalog.db` | Path to SQLite database file (created with `WAL` mode and `busy_timeout=5000`). |
+| `SECRET_KEY` | Ephemeral CSPRNG bytes | Flask session signing key for CSRF tokens. Set a stable random secret if sessions should survive restarts. |
+| `SESSION_COOKIE_SECURE` | `false` | Set `true` only when terminating HTTPS in front of the app. |
+| `MAX_CONTENT_LENGTH` | `6291456` | Maximum HTTP request / CSV upload size in bytes (`6 MiB`). |
+| `LOG_LEVEL` | `INFO` | Application log verbosity (`DEBUG`, `INFO`, `WARNING`, `ERROR`). |
 
-### 2.12 — Made-to-order inventory
-Catalog Health allows a confirmed storefront-wide update of unknown availability to `made_to_order`. Shopping exports map this to `in_stock`; no numeric quantity is invented. Existing known stock is preserved. Same-ID rescans preserve the manual setting when new stock is unknown. Stop scans before editing.
+## Routes & API Endpoints
+
+| Method & Path | Purpose |
+| --- | --- |
+| `GET /` | Main dashboard with search, platform/stock filters, sorting, and pagination. |
+| `GET /healthz` | Liveness and SQLite database readiness probe (`200 ok` / `503 degraded`). |
+| `GET /status.json` | JSON snapshot of current crawl status, page count, and product count. |
+| `GET /product/<id>` | Detailed single-record metadata and readiness inspection view. |
+| `POST /scan` | Validate target URL/permission/CSRF and start a background storefront crawl. |
+| `POST /stop` | Signal the active crawl thread to stop cleanly (CSRF-protected). |
+| `POST /availability` | Confirmed storefront-wide update of unknown availability to `made_to_order`. |
+| `GET /export.csv` | Download all records as a formula-safe CSV. |
+| `GET /export.xml` | Download shopping-ready records as a draft Google RSS 2.0 XML feed. |
+| `GET /validation.csv` | Download Pin and shopping metadata validation diagnostics. |
+| `GET /meta.csv`, `GET /pinterest.csv` | Download shopping-ready Meta or Pinterest draft catalog CSVs. |
+| `GET`, `POST /pinterest-pins` | Generate organic Pinterest Bulk Pin CSV/ZIP batches or retry failed report rows. |
+
+## Architecture & Security Safeguards
+
+- See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for system diagrams, database schema, and concurrency design.
+- See [SECURITY.md](SECURITY.md) for the full threat model and implemented controls (per-session CSRF + `Origin` validation, strict CSP, SSRF DNS pinning, non-public IP/marketplace blocking, CSV formula neutralization, and read-only non-root container configuration).
+- Crawl limits: max `5,000` products per host, max `15,000` HTTP requests per scan, `12`-hour runtime budget, one active scan at a time, and persistent `429` cooldown checkpoints.
+
+## Development & Verification
+
+```bash
+ruff check .
+bandit -r . -x ./tests
+pip-audit -r requirements.txt
+python -m unittest discover -s tests -v
+docker compose config -q
+```
+
+All tests use synthetic HTML/JSON fixtures and mocked DNS/HTTP responses; no live storefront is contacted during CI. See [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md) for details.
 
 ## Commercial Licensing
 
-Original proprietary material is reserved to Jason Paul Edwards. Commercial use, redistribution, resale and white-label licensing require prior written authorization and agreed licensing fees, except where existing licenses, applicable law or GitHub terms permit otherwise. Third-party materials retain their respective licenses.
+Original proprietary material is reserved to Jason Paul Edwards. Commercial use, redistribution, resale, and white-label licensing require prior written authorization and agreed licensing fees, except where existing licenses, applicable law, or GitHub terms permit otherwise. Third-party materials retain their respective licenses.
 
 For pricing and licensing inquiries, visit [jasonpauledwards.com](https://jasonpauledwards.com/). See [LICENSE](LICENSE) for applicable terms.

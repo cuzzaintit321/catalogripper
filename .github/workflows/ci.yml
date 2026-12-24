@@ -1,5 +1,14 @@
 name: CI
+
 on: [push, pull_request]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -8,6 +17,32 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install -r requirements.txt
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: bandit -r . -x ./tests
+      - run: pip-audit -r requirements.txt
       - run: python -m unittest discover -s tests -v
+      - run: docker compose config -q
       - run: docker build -t catalogripper:test .
+      - name: Smoke test hardened container
+        run: |
+          docker run -d --rm --name catalogripper-ci-smoke \
+            --read-only \
+            --tmpfs /tmp:noexec,nosuid,size=64m \
+            --tmpfs /app/data:uid=10001,gid=10001,size=32m \
+            --cap-drop=ALL \
+            --security-opt=no-new-privileges:true \
+            -p 127.0.0.1:18135:8000 \
+            catalogripper:test
+          trap 'docker rm -f catalogripper-ci-smoke >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:18135/healthz | grep -q '"ok"'; then
+              echo "Container healthcheck passed"
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs catalogripper-ci-smoke
+          exit 1
