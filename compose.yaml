@@ -1,6 +1,7 @@
 services:
   catalog:
     build: .
+    user: "1000:1000"
     init: true
     restart: unless-stopped
     read_only: true
